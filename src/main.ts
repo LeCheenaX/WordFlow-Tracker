@@ -39,12 +39,31 @@ export default class WordflowTrackerPlugin extends Plugin {
 	public statusBarManager: StatusBarManager;
 	public recorderManager: RecorderManager;
 	public get Widget(): WordflowWidgetView | null {
-		const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE_WORDFLOW_WIDGET);
-		if (leaves.length > 0) {
-			return leaves[0].view as WordflowWidgetView;
+		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_WORDFLOW_WIDGET)) {
+			// A leaf of this type may hold a placeholder view when the widget is not instantiated yet
+			// (e.g. after a plugin reload). Such a view lacks every widget method, so returning it would
+			// make the Widget calls throw in the middle of the tracking setup and break word counting.
+			if (leaf.view instanceof WordflowWidgetView) return leaf.view;
+			this.warnStaleWidgetView(leaf.view);
 		}
 		return null;
 	}
+
+	private warnedStaleWidgetView = false;
+	private warnStaleWidgetView(view: unknown): void {
+		if (this.warnedStaleWidgetView) return;
+		this.warnedStaleWidgetView = true;
+		const viewName = (view as { constructor?: { name?: string } } | null)?.constructor?.name ?? 'null';
+		console.warn(`Wordflow Tracker: the "${VIEW_TYPE_WORDFLOW_WIDGET}" leaf holds an unloaded view (${viewName}). Reopen the Wordflow widget to restore it.`);
+	}
+
+	/** Detach widget leaves whose view could not be loaded, so that the widget can be created again. */
+	private detachStaleWidgetViews(): void {
+		for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_WORDFLOW_WIDGET)) {
+			if (!(leaf.view instanceof WordflowWidgetView)) leaf.detach();
+		}
+	}
+
 	public executeOnce = executeOnceWithKey();
 	public snapshotManager: SnapshotManager;
 	public aiDiffManager: AIDiffManager;
@@ -406,6 +425,7 @@ export default class WordflowTrackerPlugin extends Plugin {
 	}
 
 	async activateView() {
+		this.detachStaleWidgetViews();
 		const existingLeafView = this.app.workspace.getLeavesOfType(VIEW_TYPE_WORDFLOW_WIDGET);
 		if (existingLeafView.length == 0) {
 			await this.app.workspace.getRightLeaf(false)?.setViewState({
@@ -414,13 +434,13 @@ export default class WordflowTrackerPlugin extends Plugin {
 			});
 		}
 
-		void this.app.workspace.revealLeaf(
-			this.app.workspace.getLeavesOfType(VIEW_TYPE_WORDFLOW_WIDGET)[0]
-		);
+		const widgetLeaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_WORDFLOW_WIDGET)[0];
+		if (widgetLeaf) void this.app.workspace.revealLeaf(widgetLeaf);
 		void this.Widget?.updateAll();
 	}
 
 	async createWidgetView() {
+		this.detachStaleWidgetViews();
 		const existingLeafView = this.app.workspace.getLeavesOfType(VIEW_TYPE_WORDFLOW_WIDGET);
 		if (existingLeafView.length == 0) {
 			await this.app.workspace.getRightLeaf(false)?.setViewState({
