@@ -6,6 +6,9 @@ import { normalizeObsidianLinkPath, resolveLinkToPath } from "./Utils/pathNormal
 import { resolveNoteProperty } from "./Utils/notePropertyResolver";
 
 export class TableParser{
+    /** First-column cell template produced by a syntax that uses the note alias. */
+    private static readonly LINK_WITH_ALIAS_TEMPLATE = '[[${modifiedNote}\\|${noteTitle}]]';
+
     //private recordType: string;
     private timeFormat: string;
     //private sortBy: string;
@@ -342,16 +345,20 @@ export class TableParser{
             const value = dataColumns[i];
 //console.log('Column:', i, 'Header:', headerText, 'Template:', varTemplate, 'Value:', value); // 添加调试信息
             
-            if (varTemplate === '[[${modifiedNote}\\|${noteTitle}]]') { // Handle [[path\|title]] format
+            if (varTemplate === TableParser.LINK_WITH_ALIAS_TEMPLATE) { // Handle [[path\|title]] format
                 const match = value.match(/^\[\[([^\]]+)\\\|([^\]]+)\]\]$/);
                 if (match) {
                     entry.filePath = normalizeObsidianLinkPath(this.plugin.app, match[1]);
                     entry.fileName = match[2];
                 } else {
                     const noteInfo = recordNotePath;
-                    console.error('The captured value: ', value, ' could not match the regex:', "/^\\[\\[([^\\]]+)\\|([^\\]]+)\\]\\]$/")
-                    new Notice(this.plugin.i18n.t('notices.aliasMatchFailed', {noteInfo: noteInfo}), 0)
-                    throw new Error (`❌Var template with note alias is not matched in ${noteInfo}!\nConsider checking if table syntax contains "\\|" in the first coloumn, or if table in periodic note is mixed with notes with alias and notes without alias`)
+                    console.error(
+                        `❌Corrupted table row in "${noteInfo}".\n` +
+                        `Expected format: ${TableParser.LINK_WITH_ALIAS_TEMPLATE} (e.g. [[Note name\\|Note name]])\n` +
+                        `Actual value: ${value}`
+                    );
+                    new Notice(this.plugin.i18n.t('notices.aliasMatchFailed', { recordType: this.getRecordTypeLabel(), noteInfo: noteInfo }), 0)
+                    throw new Error (`❌Record of ${this.getRecordTypeLabel()} is corrupted in ${noteInfo}!\nConsider checking if table syntax contains "\\|" in the first coloumn, or if table in periodic note is mixed with notes with alias and notes without alias`)
                 }
             } else {
                 const matches = varTemplate.match(/\$\{([\w.-]+)\}/); // single variable matching (supports property.xxx)
@@ -440,5 +447,12 @@ export class TableParser{
         }
         return entry;
     }
-    
+
+    /** Localized name of the record content type of the recorder owning this parser. */
+    private getRecordTypeLabel(): string {
+        const key = `settings.recorders.recordingContents.recordType.options.${this.DataRecorder.recordType}`;
+        const label = this.plugin.i18n.t(key);
+        return label === key ? this.DataRecorder.recordType : label;
+    }
+
 }

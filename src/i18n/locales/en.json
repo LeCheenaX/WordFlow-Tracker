@@ -576,7 +576,7 @@
     }
   },
   "notices": {
-    "aliasMatchFailed": "❌Var template with note alias is not matched in {noteInfo}!",
+    "aliasMatchFailed": "❌The record of {recordType} is corrupted in {noteInfo}!\nPlease try to manually repair or delete the corrupted data. See console log.",
     "brokenLinkDetected": "⚠️ Broken wiki-link detected in {noteInfo} (missing backslash before '|'). Auto-fixed.",
     "brokenLinkFixed": "✅ Auto-fixed broken wiki-links in {noteInfo} caused by Obsidian auto-rename.",
     "crossDayRecordsDetected": "Cross-day records detected. Try recording to correct note.",

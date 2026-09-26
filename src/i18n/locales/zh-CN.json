@@ -576,7 +576,7 @@
     }
   },
   "notices": {
-    "aliasMatchFailed": "❌{noteInfo}中带有笔记别名的变量模板不匹配！",
+    "aliasMatchFailed": "❌{noteInfo} 中的 {recordType} 记录已被污染！\n请尝试手动修复或删除污染的数据。详见控制台日志。",
     "brokenLinkDetected": "⚠️ 在 {noteInfo} 中检测到损坏的 wiki 链接（'|' 前缺少反斜杠），已自动修复。",
     "brokenLinkFixed": "✅ 已自动修复 {noteInfo} 中因 Obsidian 自动重命名导致的损坏 wiki 链接。",
     "crossDayRecordsDetected": "检测到跨日记录。尝试记录到正确的笔记。",
