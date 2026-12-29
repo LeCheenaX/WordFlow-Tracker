@@ -209,7 +209,7 @@ export class I18nManager {
         fragment: DocumentFragment
     ): void {
         // First apply parameter interpolation
-        let text = this.formatWithParams(segment, content.params || params);
+        const text = this.formatWithParams(segment, content.params || params);
         
         if (!content.links || content.links.length === 0) {
             // No links, just add text

@@ -1,3 +1,5 @@
+import { WordflowDataSource } from './EmbeddedViews/data';
+import { WordflowModal } from './EmbeddedViews/modal';
 import { DocTracker } from './DocTracker';
 import { DataRecorder } from './Recorder/DataRecorder';
 import { RecorderManager } from './Recorder/RecorderManager';
@@ -12,7 +14,7 @@ import { SnapshotManager } from './AI/SnapshotManager';
 import { AIDiffManager } from './AI/AIDiffManager';
 import { getDateValidationErrorResult } from './Utils/dateFormatValidator';
 import { registerWordflowEmbeddedViews } from './EmbeddedViews';
-import { App, Component, getAllTags, MarkdownView, MarkdownRenderer, Modal, Notice, Plugin, PluginSettingTab, TFile } from 'obsidian';
+import { App, Events, debounce, Component, getAllTags, MarkdownView, MarkdownRenderer, Modal, Notice, Plugin, PluginSettingTab, TFile } from 'obsidian';
 
 declare const activeDocument: Document;
 
@@ -20,6 +22,17 @@ declare const activeDocument: Document;
 const DEBUG = false;
 
 export default class WordflowTrackerPlugin extends Plugin {
+    viewSource: WordflowDataSource;
+    syncViewRibbon: () => void;
+    private viewModal?: WordflowModal;
+
+    private openWordflowView = () => {
+        this.viewModal ??= new WordflowModal(this);
+        this.viewModal.open();
+    };
+
+    readonly viewEvents = new Events();
+
 	public settings: WordflowSettings;
 	public i18n: I18nManager;
 	public trackerMap: Map<string, DocTracker> = new Map<string, DocTracker>(); // give up nested map
@@ -36,7 +49,7 @@ export default class WordflowTrackerPlugin extends Plugin {
 	public snapshotManager: SnapshotManager;
 	public aiDiffManager: AIDiffManager;
 
-	private isModeSwitch: boolean = false;
+	private isModeSwitch = false;
 	private lastActiveFile: { path: string; mode: 'source' | 'preview' } = { path: '', mode: 'preview' };
 
 	async onload() {
@@ -71,7 +84,17 @@ export default class WordflowTrackerPlugin extends Plugin {
 			this.recorderManager.addRecorder(recorder);
 		}
 
+		this.viewSource = new WordflowDataSource(this);
 		registerWordflowEmbeddedViews(this);
+		this.register(() => this.viewModal?.close());
+		const refreshViews = debounce(() => this.viewEvents.trigger('refresh'), 250, true);
+		this.register(() => refreshViews.cancel());
+		this.registerEvent(this.app.vault.on('modify', file => {
+			if (file instanceof TFile && file.extension === 'md') refreshViews();
+		}));
+		this.registerEvent(this.app.vault.on('create', refreshViews));
+		this.registerEvent(this.app.vault.on('delete', refreshViews));
+		this.registerEvent(this.app.vault.on('rename', refreshViews));
 
 		const debouncedHandler = throttleLeadingEdge(this.activeDocHandler.bind(this), 50);
 		// Warning: don't change the delay, we need 50ms delay to trigger activeDocHandler twice when opening new files. 
@@ -92,6 +115,14 @@ export default class WordflowTrackerPlugin extends Plugin {
 				void this.activateView();
 			});
 		}
+		let viewRibbon: HTMLElement | undefined;
+		this.syncViewRibbon = () => {
+			viewRibbon?.remove();
+			if (this.settings.showViewRibbonIcon) {
+				viewRibbon = this.addRibbonIcon('layout-dashboard', this.i18n.t('views.Open Wordflow View'), this.openWordflowView);
+			}
+		};
+		this.syncViewRibbon();
 		// Perform additional things with the ribbon
 		//ribbonIconEl.addClass('my-plugin-ribbon-class');
 		this.app.workspace.onLayoutReady(async () => {
@@ -131,6 +162,11 @@ export default class WordflowTrackerPlugin extends Plugin {
 				void this.Widget?.updateUnconfiguredColorMap();
 				void this.activateView();
 			}
+		});
+		this.addCommand({
+			id: 'open-wordflow-view',
+			name: this.i18n.t('views.Open Wordflow View'),
+			callback: this.openWordflowView,
 		});
 		/*
 		// This adds an editor command that can perform some operation on the current editor instance
@@ -345,7 +381,7 @@ export default class WordflowTrackerPlugin extends Plugin {
 	// create or activate DocTracker
 	private async activateTracker(activeEditor: MarkdownView | null) {
 		if (!activeEditor?.file?.path) return;
-		let activeFilePath = activeEditor?.file?.path;
+		const activeFilePath = activeEditor?.file?.path;
 
 		//		console.log("Calling:", activeFilePath, " activeState:", this.trackerMap.get(activeFilePath)?.isActive) // debug
 		// normal process

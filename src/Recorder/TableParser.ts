@@ -219,6 +219,8 @@ export class TableParser{
                             return data.editedPercentage.toNote();
                         case 'statBar':
                             return data.statBar.toNote();
+                        case 'note':
+                            return data.note || '\u200B';
                         case 'comment':
                             return data.comment??'\u200B'; // 1.4.3 fix: never set to empty, or will introduce sever issues that hard to fix without severe performance lost
                         case 'diff':
@@ -408,6 +410,9 @@ export class TableParser{
                     break;
                 case 'statBar':
                     entry.statBar.fromNote(value);
+                    break;
+                case 'note':
+                    entry.note = value || '\u200B';
                     break;
                 case 'comment':
                     entry.comment = value??'\u200B'; // 1.4.3 fix: never set to empty, or will introduce sever issues that hard to fix without severe performance lost;

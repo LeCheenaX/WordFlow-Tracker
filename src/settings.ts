@@ -54,6 +54,8 @@ export interface WordflowRecorderConfigs {
 export interface WordflowSettings extends WordflowRecorderConfigs{
     // General settings tab
     locale: string; // 'en' | 'zh-CN'
+    showViewRibbonIcon: boolean;
+    pinnedWordflowViews: import('./EmbeddedViews/query').WordflowViewQuery[];
     showRecordRibbonIcon: boolean;
     ignoredFolders: string[];
     ignoredFileTags: string[];
@@ -121,6 +123,8 @@ export interface RecorderConfig extends WordflowRecorderConfigs {
 export const DEFAULT_SETTINGS: WordflowSettings = {
 	// General settings tab
     locale: 'en',
+    showViewRibbonIcon: true,
+    pinnedWordflowViews: [],
     showRecordRibbonIcon: true,
     ignoredFolders: [],
     ignoredFileTags: [],
@@ -293,6 +297,16 @@ export class GeneralTab extends WordflowSubSettingsTab {
                     await this.plugin.saveSettings();
                 }));
 
+        new Setting(tabContent)
+            .setName(this.i18n.t('settings.general.showViewRibbonIcon.name'))
+            .setDesc(this.i18n.t('settings.general.showViewRibbonIcon.desc'))
+            .addToggle(toggle => toggle.setValue(this.plugin.settings.showViewRibbonIcon)
+                .onChange(async value => {
+                    this.plugin.settings.showViewRibbonIcon = value;
+                    this.plugin.syncViewRibbon();
+                    await this.plugin.saveSettings();
+                }));
+
         let ignoredFoldersPreviewText: HTMLSpanElement;
         new Setting(tabContent)
             .setName(this.i18n.t('settings.general.ignoredFolders.name'))
@@ -303,7 +317,7 @@ export class GeneralTab extends WordflowSubSettingsTab {
                 ignoredFoldersPreviewText = f.createSpan({
                     cls: 'wordflow-setting-previewText'
                 })
-                let invalidInputFolder: string = '';
+                let invalidInputFolder = '';
                 this.plugin.settings.ignoredFolders.forEach(ignoredFolder => {
                     if (!this.app.vault.getAbstractFileByPath(ignoredFolder)) invalidInputFolder = ignoredFolder
                 })
@@ -323,7 +337,7 @@ export class GeneralTab extends WordflowSubSettingsTab {
                     this.plugin.settings.ignoredFolders = folders;
 
                     // validation check
-                    let invalidInputFolder: string = '';
+                    let invalidInputFolder = '';
                     folders.forEach(ignoredFolder => {
                         if (!this.app.vault.getAbstractFileByPath(ignoredFolder)) invalidInputFolder = ignoredFolder
                     })
@@ -439,7 +453,7 @@ export class GeneralTab extends WordflowSubSettingsTab {
 // 记录器管理标签页
 // ========================================
 export class RecordersTab extends WordflowSubSettingsTab {
-    public activeRecorderIndex: number = -1;
+    public activeRecorderIndex = -1;
     private settingsContainer: HTMLElement;
     private PeriodicFolderComponent?: TextComponent;
 	private SyntaxComponent?: TextAreaComponent;
@@ -448,7 +462,7 @@ export class RecordersTab extends WordflowSubSettingsTab {
     private rawSyntaxEditorIndexes: Set<number> = new Set();
     private metadataTotalVariables = ['totalEdits', 'totalWords', 'totalEditTime', 'totalReadTime', 'totalTime'];
     private metadataModifiedNoteVariables = ['editedWords', 'editedTimes', 'addedWords', 'deletedWords', 'changedWords', 'docWords', 'readEditTime', 'readTime', 'editTime', 'lastModifiedTime'];
-    private noteRecordVariables = ['noteLink', 'modifiedNote', 'noteTitle', 'editedWords', 'editedTimes', 'addedWords', 'deletedWords', 'changedWords', 'docWords', 'readEditTime', 'readTime', 'editTime', 'editedPercentage', 'statBar', 'lastModifiedTime', 'comment', 'diff'];
+    private noteRecordVariables = ['noteLink', 'modifiedNote', 'noteTitle', 'editedWords', 'editedTimes', 'addedWords', 'deletedWords', 'changedWords', 'docWords', 'readEditTime', 'readTime', 'editTime', 'editedPercentage', 'statBar', 'lastModifiedTime', 'comment', 'note', 'diff'];
     private notePathSyntaxOptions = ['${modifiedNote}', '[[${modifiedNote}]]', '[[${modifiedNote}|${noteTitle}]]'];
     private tableNotePathSyntaxOptions = ['${modifiedNote}', '[[${modifiedNote}]]', '[[${modifiedNote}\\|${noteTitle}]]'];
 
@@ -1401,7 +1415,6 @@ export class RecordersTab extends WordflowSubSettingsTab {
         rawButton.buttonEl.addClass('wordflow-syntax-mode-toggle');
 
         const tableWrapper = editorContainer.createDiv('wordflow-table-syntax-wrapper');
-        let duplicateWarning: HTMLElement;
 
         const saveColumns = async () => {
             columns = this.normalizeTableColumns(columns);
@@ -1483,7 +1496,7 @@ export class RecordersTab extends WordflowSubSettingsTab {
             });
         };
 
-        duplicateWarning = this.createDuplicateNameWarning(editorContainer, columns.map(column => column.label));
+        const duplicateWarning = this.createDuplicateNameWarning(editorContainer, columns.map(column => column.label));
         renderTable();
         return editorContainer;
     }
@@ -2338,7 +2351,7 @@ export class RecordersTab extends WordflowSubSettingsTab {
 			settings.insertPlace = 'yaml';
 		} else {
 			this.InsertPlaceComponent.addOption('bottom', 'bottom');
-        	this.InsertPlaceComponent.addOption('custom', 'custom position');
+			this.InsertPlaceComponent.addOption('custom', 'custom position');
 			this.InsertPlaceComponent.setValue('bottom');
 			settings.insertPlace = 'bottom';
 		}
@@ -3394,10 +3407,10 @@ function makeMultilineTextSetting(setting: Setting) {
 }
 
 export class ConfirmationModal extends Modal {
-    private checkboxState: boolean = false;
+    private checkboxState = false;
     
     constructor(
-	    app: App,
+		app: App,
 		private message: string,
 		private onConfirm: () => Promise<void>,
 		private showNeverShowAgainCheckbox: boolean = false,
@@ -3407,13 +3420,13 @@ export class ConfirmationModal extends Modal {
 	}
 
 	onOpen() {
-	    const i18n = getI18n();
-	    const { contentEl } = this;
+		const i18n = getI18n();
+		const { contentEl } = this;
 		this.containerEl.addClass("wordflow-confirm-modal");
 
 		contentEl.createEl("h3", {
-		  text: i18n.t('modals.confirmation.title'),
-		  cls: "confirm-title"
+			text: i18n.t('modals.confirmation.title'),
+			cls: "confirm-title"
 		});
 
 		const messagePara = contentEl.createDiv("confirm-message");
@@ -3442,20 +3455,20 @@ export class ConfirmationModal extends Modal {
 		const buttonContainer = contentEl.createDiv("confirm-cancel-buttons");
 
 		new ButtonComponent(buttonContainer)
-		  .setButtonText(i18n.t('modals.confirmation.confirm'))
-		  .setClass("mod-warning")
-		  .onClick(async () => {
+			.setButtonText(i18n.t('modals.confirmation.confirm'))
+			.setClass("mod-warning")
+			.onClick(async () => {
 			if (this.showNeverShowAgainCheckbox && this.onNeverShowAgainChange) {
 				this.onNeverShowAgainChange(this.checkboxState);
 			}
 			await this.onConfirm();
 			this.close();
-		  });
+			});
 
 		new ButtonComponent(buttonContainer)
-		  .setButtonText(i18n.t('modals.confirmation.cancel'))
-		  .setClass("mod-neutral")
-		  .onClick(() => this.close());
+			.setButtonText(i18n.t('modals.confirmation.cancel'))
+			.setClass("mod-neutral")
+			.onClick(() => this.close());
 	}
 
 	onClose() {
@@ -3516,9 +3529,9 @@ class RecorderRenameModal extends Modal { // this should be updated to text inpu
 
 
 class SyntaxChangeConfirmationModal extends Modal {
-	private oldContent: string = '';
-	private newContent: string = '';
-	private hasExistingData: boolean = false;
+	private oldContent = '';
+	private newContent = '';
+	private hasExistingData = false;
 	private previewComponents: Component[] = [];
 
 	constructor(

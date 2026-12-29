@@ -32,8 +32,8 @@ export function wordsCounter() {
         prevCh = prevCh || '';
         subseqCh = subseqCh || '';
         
-        let beforeInput = (prevCh + subseqCh).toString();
-        let afterInput = prevCh + input + subseqCh;
+        const beforeInput = (prevCh + subseqCh).toString();
+        const afterInput = prevCh + input + subseqCh;
 //console.log(`Input words: ${(input.match(pattern) || []).length}`)
         return (afterInput.match(pattern) || []).length - (beforeInput.match(pattern)||[]).length;
   };

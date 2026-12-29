@@ -1,8 +1,10 @@
+import { PRESENT_DISPLAY_MAP } from '../Utils/periodLabel';
+import { renderTree } from './tree';
 import { Notice, setIcon, setTooltip, moment } from 'obsidian';
 import type WordflowTrackerPlugin from '../main';
 import type { DailyBucket, WordflowEntry, WordflowGroup, WordflowViewData } from './data';
-import { WordflowDataSource, isTimeField } from './data';
-import type { WordflowDateRange, WordflowMode, WordflowViewQuery } from './query';
+import { WordflowDataSource } from './data';
+import type { WordflowMode, WordflowViewQuery } from './query';
 import { resolveDateRange, STANDARD_PERIODS } from './query';
 import { getNiceIntegerScale, type IntegerScale } from './trendScale';
 import { buildVisibleProjection } from './projection';
@@ -38,21 +40,48 @@ export class WordflowEmbeddedViewRenderer {
     private dataSource: WordflowDataSource;
 
     constructor(private plugin: WordflowTrackerPlugin) {
-        this.dataSource = new WordflowDataSource(plugin);
+        this.dataSource = plugin.viewSource;
     }
 
-    public render(container: HTMLElement, query: WordflowViewQuery): void {
+    private t(label: string): string {
+        return this.plugin?.i18n.t('views.' + label.replace(/\./g, '')) ?? label;
+    }
+
+    public render(container: HTMLElement, query: WordflowViewQuery, shared?: Promise<WordflowViewData | null>, onChange?: (query: WordflowViewQuery) => void): () => void {
+        let generation = 0;
+        const cleanups: (() => void)[] = [];
+        const reset = () => {
+            generation++;
+            cleanups.splice(0).forEach(stop => stop());
+        };
         container.empty();
         container.addClass('wordflow-embedded-view');
 
+        if (query.invalid) {
+            this.renderRecorderError(container, this.t('Invalid query') + ': ' + query.invalid, []);
+            return reset;
+        }
+        if (query.file) {
+            const path = query.file.replace(/^\[\[|\]\]$/g, '');
+            const app = this.plugin.app;
+            const file = app.vault.getFileByPath(path) ?? app.metadataCache.getFirstLinkpathDest(path, '');
+            if (!file || file.extension !== 'md') {
+                this.renderRecorderError(container, this.t('Markdown note not found') + ': ' + path, []);
+                return reset;
+            }
+        }
         const recorderResolution = this.dataSource.resolveRecorder(query);
         const recorder = recorderResolution.recorder;
         if (!recorder) {
-            this.renderRecorderError(container, recorderResolution.error || 'No periodic table/list recorder available.', recorderResolution.availableRecorderNames);
-            return;
+            this.renderRecorderError(container, query.recorderName ? this.t('Unknown recorder') + ': ' + query.recorderName : this.t('RECORDER is required'), recorderResolution.availableRecorderNames);
+            return reset;
         }
 
         const fieldOptions = this.dataSource.getFieldOptions(recorder);
+        if (query.field && !fieldOptions.includes(query.field) && query.view !== 'NOTE TREE') {
+            this.renderRecorderError(container, this.t('Unknown field') + ': ' + query.field + ' · ' + fieldOptions.join(', '), []);
+            return reset;
+        }
         const initialField = query.field && fieldOptions.includes(query.field) ? query.field : (fieldOptions[0] || 'readEditTime');
         const initialPeriod = query.periodText || 'Past 7 days';
         const initialRange = resolveDateRange(initialPeriod);
@@ -67,33 +96,74 @@ export class WordflowEmbeddedViewRenderer {
         const shell = container.createDiv({ cls: 'wordflow-view-shell' });
         const header = shell.createDiv({ cls: 'wordflow-view-header' });
         const titleWrap = header.createDiv({ cls: 'wordflow-view-title-wrap' });
-        titleWrap.createEl('h3', { text: query.title || getViewTitle(query) });
+        titleWrap.createEl('h3', { text: query.title || this.t(getViewTitle(query)) });
         titleWrap.createDiv({ cls: 'wordflow-view-subtitle', text: `${this.dataSource.getRecorderLabel(recorder)} · ${query.view}` });
 
         const controls = header.createDiv({ cls: 'wordflow-view-controls' });
         const content = shell.createDiv({ cls: 'wordflow-view-content' });
 
-        this.renderControls(controls, query, fieldOptions, state, () => {
+        if (!shared) this.renderControls(controls, query, fieldOptions, state, () => {
+            const periodText = state.periodText === 'Custom range'
+                ? state.customStart + ' to ' + state.customEnd : state.periodText;
+            onChange?.(query.view === 'NOTE TREE' ? { ...query, periodText } : { ...query, periodText, field: state.field, mode: state.mode });
             void draw();
         });
 
         const draw = async () => {
+            reset();
+            const current = generation;
             content.empty();
+            if (query.view === 'NOTE TREND' && !query.file && !shared) {
+                this.renderMissingTrend(content);
+                return;
+            }
             const range = resolveDateRange(state.periodText, state.customStart, state.customEnd);
-            const data = await this.dataSource.collect(query, range, state.field, state.mode);
+            let data: WordflowViewData | null;
+            try {
+                data = await (shared ?? this.dataSource.collect(query, range, state.field, state.mode));
+            } catch (error) {
+                if (current === generation) content.createDiv({ cls: 'wordflow-view-empty', text: this.t('Read failed') + ': ' + String(error) });
+                return;
+            }
+            if (current !== generation) return;
 
             if (!data) {
-                content.createDiv({ cls: 'wordflow-view-empty', text: 'No data.' });
+                content.createDiv({ cls: 'wordflow-view-empty', text: this.t('No data.') });
                 return;
             }
 
             switch (query.view) {
+                case 'NOTE TREE':
+                    renderTree(content, data.days, day => {
+                        const format = recorder.periodicNoteFormat;
+                        const name = day.date.format(format);
+                        const present = PRESENT_DISPLAY_MAP.get(recorder.periodicNoteType);
+                        return present && name === moment().format(format) ? this.t(present) : name;
+                    });
+                    break;
                 case 'NOTE TREND':
                     this.renderNoteTrend(content, data, query);
                     break;
-                case 'FISHBONE':
-                    this.renderFishbone(content, data, query);
+                case 'FISHBONE': {
+                    const fishboneData = data;
+                    const stops: (() => void)[] = [];
+                    const clear = () => stops.splice(0).forEach(stop => stop());
+                    const render = () => {
+                        clear();
+                        content.empty();
+                        this.renderFishbone(content, fishboneData, query, stops);
+                    };
+                    render();
+                    let width = content.clientWidth;
+                    const observer = new ResizeObserver(() => {
+                        if (current !== generation || width === content.clientWidth) return;
+                        width = content.clientWidth;
+                        render();
+                    });
+                    observer.observe(content);
+                    cleanups.push(clear, () => observer.disconnect());
                     break;
+                }
                 case 'WEEKDAY PROFILE':
                     this.renderWeekdayProfile(content, data);
                     break;
@@ -101,7 +171,7 @@ export class WordflowEmbeddedViewRenderer {
                     this.renderLeaderboard(content, data, query);
                     break;
                 case 'CFD':
-                    this.renderCfd(content, data, query);
+                    this.renderCfd(content, data, query, cleanups);
                     break;
                 case 'SUMMARY':
                 default:
@@ -111,6 +181,7 @@ export class WordflowEmbeddedViewRenderer {
         };
 
         void draw();
+        return reset;
     }
 
     public async copyViewAsPng(shell: HTMLElement): Promise<void> {
@@ -124,10 +195,10 @@ export class WordflowEmbeddedViewRenderer {
                 throw new Error('Image clipboard API is not available.');
             }
             await clipboard.write([new ClipboardItemCtor({ 'image/png': blob })]);
-            new Notice('PNG image copied to clipboard');
+            new Notice(this.t('PNG image copied to clipboard'));
         } catch (error) {
             console.error('[Wordflow Tracker] Failed to copy embedded view as PNG:', error);
-            new Notice('Failed to copy PNG image to clipboard');
+            new Notice(this.t('Failed to copy PNG image to clipboard'));
         }
     }
 
@@ -251,7 +322,7 @@ ${clone.outerHTML}
             try {
                 for (const rule of Array.from(sheet.cssRules)) {
                     const text = rule.cssText;
-                    if (text.includes('wordflow-') || text.includes(':root') || text.includes('body')) {
+                    if (text.includes('wordflow-') || text.includes('wf-tree') || text.includes(':root') || text.includes('body')) {
                         css.push(text);
                     }
                 }
@@ -267,25 +338,27 @@ ${clone.outerHTML}
         const error = container.createDiv({ cls: 'wordflow-view-empty' });
         error.createDiv({ text: message });
         if (availableRecorderNames.length > 0) {
-            error.createDiv({ cls: 'wordflow-view-error-hint', text: `Available recorders: ${availableRecorderNames.map(name => `"${name}"`).join(', ')}` });
+            error.createDiv({ cls: 'wordflow-view-error-hint', text: `${this.t('Available recorders')}: ${availableRecorderNames.map(name => `"${name}"`).join(', ')}` });
         }
     }
 
     private renderControls(container: HTMLElement, query: WordflowViewQuery, fieldOptions: string[], state: RenderState, onChange: () => void): void {
-        const fieldSelect = container.createEl('select', { cls: 'wordflow-view-select' });
-        for (const field of fieldOptions) {
-            fieldSelect.createEl('option', { value: field, text: field });
+        if (query.view !== 'NOTE TREE') {
+            const fieldSelect = container.createEl('select', { cls: 'wordflow-view-select' });
+            for (const field of fieldOptions) {
+                fieldSelect.createEl('option', { value: field, text: field });
+            }
+            fieldSelect.value = state.field;
+            fieldSelect.addEventListener('change', () => {
+                state.field = fieldSelect.value;
+                onChange();
+            });
         }
-        fieldSelect.value = state.field;
-        fieldSelect.addEventListener('change', () => {
-            state.field = fieldSelect.value;
-            onChange();
-        });
 
         if (supportsMode(query)) {
             const modeSelect = container.createEl('select', { cls: 'wordflow-view-select' });
-            modeSelect.createEl('option', { value: 'note', text: 'Note mode' });
-            modeSelect.createEl('option', { value: 'tag', text: 'Tag group mode' });
+            modeSelect.createEl('option', { value: 'note', text: this.t('Note mode') });
+            modeSelect.createEl('option', { value: 'tag', text: this.t('Tag group mode') });
             modeSelect.value = state.mode;
             modeSelect.addEventListener('change', () => {
                 state.mode = modeSelect.value as WordflowMode;
@@ -297,7 +370,7 @@ ${clone.outerHTML}
         const currentOptions = new Set<string>(STANDARD_PERIODS);
         currentOptions.add(state.periodText);
         for (const period of currentOptions) {
-            periodSelect.createEl('option', { value: period, text: period });
+            periodSelect.createEl('option', { value: period, text: STANDARD_PERIODS.some(p => p === period) ? this.t(period) : period });
         }
         periodSelect.value = currentOptions.has(state.periodText) ? state.periodText : 'Custom range';
 
@@ -344,10 +417,10 @@ ${clone.outerHTML}
             .sort((a, b) => b.total - a.total)[0];
 
         const kpis = container.createDiv({ cls: 'wordflow-summary-kpis' });
-        this.renderKpi(kpis, 'Total', this.dataSource.formatValue(projection.total, data.field));
-        this.renderKpi(kpis, 'Active notes', projection.activeFilePaths.size.toString());
-        this.renderKpi(kpis, 'Top group', topGroup ? topGroup.label : 'None');
-        this.renderKpi(kpis, 'Best day', topDay ? `${topDay.day.date.format('ddd')} ${this.dataSource.formatValue(topDay.total, data.field)}` : 'None');
+        this.renderKpi(kpis, this.t('Total'), this.dataSource.formatValue(projection.total, data.field));
+        this.renderKpi(kpis, this.t('Active notes'), projection.activeFilePaths.size.toString());
+        this.renderKpi(kpis, this.t('Top group'), topGroup ? topGroup.label : this.t('None'));
+        this.renderKpi(kpis, this.t('Best day'), topDay ? `${topDay.day.date.format('ddd')} ${this.dataSource.formatValue(topDay.total, data.field)}` : this.t('None'));
 
         const grid = container.createDiv({ cls: 'wordflow-summary-grid' });
         const bars = grid.createDiv({ cls: 'wordflow-summary-bars' });
@@ -393,10 +466,19 @@ ${clone.outerHTML}
 
         return weekdayBuckets;
     }
+    private renderMissingTrend(container: HTMLElement) {
+        this.renderInlineLegend(container, [{ label: this.t('Requires a specified note'), color: 'var(--text-muted)' }]);
+        container.createDiv({ cls: 'wordflow-view-empty', text: this.t('No data.') });
+    }
+
     private renderNoteTrend(container: HTMLElement, data: WordflowViewData, query: WordflowViewQuery): void {
-        const selectedFile = data.selectedFilePath || data.entries[0]?.filePath;
-        if (!selectedFile) {
-            container.createDiv({ cls: 'wordflow-view-empty', text: 'No note data for this period.' });
+        const selectedFile = query.file && data.selectedFilePath;
+        if (!query.file) {
+            this.renderMissingTrend(container);
+            return;
+        }
+        if (!selectedFile || !data.entries.length) {
+            container.createDiv({ cls: 'wordflow-view-empty', text: this.t('No note data for this period.') });
             return;
         }
 
@@ -429,11 +511,11 @@ ${clone.outerHTML}
 
         this.renderTrendStats(card, points, data.field);
     }
-    private renderFishbone(container: HTMLElement, data: WordflowViewData, query: WordflowViewQuery): void {
+    private renderFishbone(container: HTMLElement, data: WordflowViewData, query: WordflowViewQuery, cleanups?: (() => void)[]): void {
         const wrap = container.createDiv({ cls: 'wordflow-fishbone' });
         const allDays = data.days;
         if (allDays.length === 0) {
-            wrap.createDiv({ cls: 'wordflow-view-empty', text: 'No flow data for this period.' });
+            wrap.createDiv({ cls: 'wordflow-view-empty', text: this.t('No flow data for this period.') });
             return;
         }
 
@@ -488,10 +570,10 @@ ${clone.outerHTML}
         ): HTMLButtonElement => {
             const button = nav.createEl('button', { cls: 'wordflow-cfd-nav-button' });
             button.type = 'button';
-            button.setAttribute('aria-label', label);
+            button.setAttribute('aria-label', this.t(label));
             button.setAttribute('data-step', Math.abs(delta).toString());
             setIcon(button, icon);
-            setTooltip(button, label, { placement: 'top', delay: 200 });
+            setTooltip(button, this.t(label), { placement: 'top', delay: 200 });
 
             let holdTimeout: number | undefined;
             let repeatTimer: number | undefined;
@@ -508,6 +590,7 @@ ${clone.outerHTML}
                 button.addEventListener('pointerdown', event => {
                     if (button.disabled) return;
                     event.preventDefault();
+                    stopHold();
                     didRepeat = false;
                     holdTimeout = window.setTimeout(() => {
                         didRepeat = true;
@@ -517,6 +600,7 @@ ${clone.outerHTML}
                         }, 300);
                     }, 420);
                 });
+                cleanups?.push(stopHold);
                 button.addEventListener('pointerup', stopHold);
                 button.addEventListener('pointercancel', stopHold);
                 button.addEventListener('pointerleave', stopHold);
@@ -738,7 +822,7 @@ ${clone.outerHTML}
             tile.createEl('small', { text: this.dataSource.formatValue(Math.round(value), data.field) });
         });
 
-        this.renderInlineLegend(container, [{ label: `Average ${data.field}`, color: 'var(--interactive-accent)' }]);
+        this.renderInlineLegend(container, [{ label: `${this.t('Average')} ${data.field}`, color: 'var(--interactive-accent)' }]);
     }
 
     private renderLeaderboard(container: HTMLElement, data: WordflowViewData, query: WordflowViewQuery): void {
@@ -760,13 +844,13 @@ ${clone.outerHTML}
         });
     }
 
-    private renderCfd(container: HTMLElement, data: WordflowViewData, query: WordflowViewQuery): void {
+    private renderCfd(container: HTMLElement, data: WordflowViewData, query: WordflowViewQuery, cleanups?: (() => void)[]): void {
         const limit = Math.max(1, Math.floor(query.limit ?? 5));
         const projection = buildVisibleProjection(data, limit);
         const groups = projection.groups;
         const allDays = data.days;
         if (allDays.length === 0) {
-            container.createDiv({ cls: 'wordflow-view-empty', text: 'No flow data for this period.' });
+            container.createDiv({ cls: 'wordflow-view-empty', text: this.t('No flow data for this period.') });
             return;
         }
 
@@ -788,10 +872,10 @@ ${clone.outerHTML}
         ): HTMLButtonElement => {
             const button = nav.createEl('button', { cls: 'wordflow-cfd-nav-button' });
             button.type = 'button';
-            button.setAttribute('aria-label', label);
+            button.setAttribute('aria-label', this.t(label));
             button.setAttribute('data-step', Math.abs(delta).toString());
             setIcon(button, icon);
-            setTooltip(button, label, { placement: 'top', delay: 200 });
+            setTooltip(button, this.t(label), { placement: 'top', delay: 200 });
 
             let holdTimeout: number | undefined;
             let repeatTimer: number | undefined;
@@ -808,6 +892,7 @@ ${clone.outerHTML}
                 button.addEventListener('pointerdown', event => {
                     if (button.disabled) return;
                     event.preventDefault();
+                    stopHold();
                     didRepeat = false;
                     holdTimeout = window.setTimeout(() => {
                         didRepeat = true;
@@ -817,6 +902,7 @@ ${clone.outerHTML}
                         }, 300);
                     }, 420);
                 });
+                cleanups?.push(stopHold);
                 button.addEventListener('pointerup', stopHold);
                 button.addEventListener('pointercancel', stopHold);
                 button.addEventListener('pointerleave', stopHold);
@@ -945,10 +1031,10 @@ ${clone.outerHTML}
         const activeDays = points.filter(point => point.dailyValue > 0).length;
         const changed = latest.value - first.value;
         const stats = container.createDiv({ cls: 'wordflow-trend-stats' });
-        this.renderTrendStat(stats, 'Start', this.dataSource.formatValue(first.value, field));
-        this.renderTrendStat(stats, 'Latest', this.dataSource.formatValue(latest.value, field));
-        this.renderTrendStat(stats, 'Change', this.dataSource.formatValue(changed, field));
-        this.renderTrendStat(stats, 'Active days', activeDays.toString());
+        this.renderTrendStat(stats, this.t('Start'), this.dataSource.formatValue(first.value, field));
+        this.renderTrendStat(stats, this.t('Latest'), this.dataSource.formatValue(latest.value, field));
+        this.renderTrendStat(stats, this.t('Change'), this.dataSource.formatValue(changed, field));
+        this.renderTrendStat(stats, this.t('Active days'), activeDays.toString());
     }
 
     private renderTrendStat(container: HTMLElement, label: string, value: string): void {
@@ -1154,7 +1240,7 @@ ${clone.outerHTML}
             ...groups.slice(0, FISHBONE_VISIBLE_GROUP_LIMIT),
             {
                 key: 'fishbone:others',
-                label: 'Others',
+                label: this.t('Others'),
                 value: omittedGroups.reduce((sum, group) => sum + group.value, 0),
                 color: 'var(--text-muted)',
                 entries: omittedGroups.flatMap(group => group.entries),
@@ -1220,10 +1306,6 @@ function getFishboneRenderedGroupCount(groupCount: number): number {
         + (groupCount > FISHBONE_VISIBLE_GROUP_LIMIT ? 1 : 0);
 }
 
-function sumEntries(entries: WordflowEntry[]): number {
-    return entries.reduce((sum, entry) => sum + entry.value, 0);
-}
-
 function formatLocalDate(date: Date): string {
     const pad = (value: number) => value.toString().padStart(2, '0');
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
@@ -1233,10 +1315,12 @@ function supportsMode(query: WordflowViewQuery): boolean {
     return query.view === 'LEADERBOARD' || query.view === 'CFD' || query.view === 'FISHBONE' || query.view === 'SUMMARY';
 }
 
-function getViewTitle(query: WordflowViewQuery): string {
+export function getViewTitle(query: WordflowViewQuery): string {
     switch (query.view) {
         case 'NOTE TREND':
             return 'Note trend';
+        case 'NOTE TREE':
+            return 'Note tree';
         case 'FISHBONE':
             return 'Browse fishbone';
         case 'WEEKDAY PROFILE':

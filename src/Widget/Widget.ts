@@ -1,3 +1,4 @@
+import { PRESENT_DISPLAY_MAP } from '../Utils/periodLabel';
 import WordflowTrackerPlugin from "../main";
 import { ExistingData, DataRecorder } from "../Recorder/DataRecorder";
 import { formatTime } from "./Timer";
@@ -16,15 +17,6 @@ import { IconName, ItemView, Notice, WorkspaceLeaf, moment, setIcon, setTooltip,
 export const VIEW_TYPE_WORDFLOW_WIDGET = "wordflow-widget-view";
 
 // Readonly maps for periodic note type display names
-const PRESENT_DISPLAY_MAP: ReadonlyMap<string, string> = new Map([
-    ['daily note', 'Today'],
-    ['weekly note', 'This Week'],
-    ['monthly note', 'This Month'],
-    ['quarterly note', 'This Quarter'],
-    ['semesterly note', 'This Semester'],
-    ['yearly note', 'This Year']
-]);
-
 const PREVIOUS_DISPLAY_MAP: ReadonlyMap<string, string> = new Map([
     ['daily note', 'Yesterday'],
     ['weekly note', 'Last Week'],
@@ -1063,7 +1055,7 @@ export class WordflowWidgetView extends ItemView {
             if (!this.colorMap.has(rowData.filePath)) {
                 this.appendToColorMap(rowData.filePath);
             }
-            let barColor = this.colorMap.get(rowData.filePath)?? 'initial'; // 'initial' is useless, only for passing the compiler warning. 
+            const barColor = this.colorMap.get(rowData.filePath)?? 'initial'; // 'initial' is useless, only for passing the compiler warning.
 
             // add to total progress bar
             const segment = container.createDiv({ 
@@ -1157,7 +1149,7 @@ export class WordflowWidgetView extends ItemView {
             if (!this.colorMap.has(rowData.filePath)) {
                 this.appendToColorMap(rowData.filePath);
             }
-            let barColor = this.colorMap.get(rowData.filePath)?? 'initial';
+            const barColor = this.colorMap.get(rowData.filePath)?? 'initial';
 
             const dataRow = this.dataContainer.createDiv({ cls: 'wordflow-widget-data-row' });
 
@@ -1196,7 +1188,7 @@ export class WordflowWidgetView extends ItemView {
             if (!this.colorMap.has(rowData.filePath)) {
                 this.appendToColorMap(rowData.filePath);
             }
-            let barColor = this.colorMap.get(rowData.filePath) ?? 'initial';
+            const barColor = this.colorMap.get(rowData.filePath) ?? 'initial';
 
             // Create data row with tag group specific styling
             const dataRow = container.createDiv({ cls: 'wordflow-widget-data-row wordflow-widget-tag-group-file-row' });

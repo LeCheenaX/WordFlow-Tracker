@@ -635,6 +635,7 @@ export class ExistingData {
     docWords: number;
     editedPercentage: EditedPercentage
     statBar: StatBar;
+    note = '\u200B';
     comment: string;
     editTime: number;
     readTime: number;
@@ -724,6 +725,7 @@ export class MergedData {
     changedWords: number;
     editedPercentage: EditedPercentage;
     statBar: StatBar;
+    note = '\u200B';
     comment: string;
     docWords: number;
     editTime: number;
@@ -768,6 +770,7 @@ export class MergedData {
             this.editedPercentage = existingData.editedPercentage;
             this.statBar = existingData.statBar;
             this.comment = existingData.comment ?? '\u200B'; // 1.4.3 fix: never set to empty, or will introduce sever issues that hard to fix without severe performance lost
+            this.note = existingData.note ?? '\u200B';
             this.diff = existingData.diff ?? '\u200B';
             this.editTime = existingData.editTime;
             this.readTime = existingData.readTime;
@@ -811,6 +814,7 @@ export class MergedData {
         )
 
         this.comment = existingData.comment ?? '\u200B'; // 1.4.3 fix: never set to empty, or will introduce sever issues that hard to fix without severe performance lost
+        this.note = existingData.note ?? '\u200B';
         this.diff = existingData.diff ?? '\u200B';
 
         //console.log('newDocWords:', this.docWords)

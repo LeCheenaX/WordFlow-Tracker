@@ -1,3 +1,5 @@
+import { treeEvents } from '../src/EmbeddedViews/tree';
+import { parseWordflowQuery, wordflowBlock } from '../src/EmbeddedViews/query';
 import { readFileSync } from 'node:fs';
 import { WordflowEmbeddedViewRenderer } from '../src/EmbeddedViews/renderer';
 import type { WordflowViewData } from '../src/EmbeddedViews/data';
@@ -141,6 +143,43 @@ function check(name: string, test: () => void): void {
     try { test(); console.log(`PASS ${name}`); }
     catch (error) { const message = error instanceof Error ? error.message : String(error); failures.push(`${name}: ${message}`); console.error(`FAIL ${name}: ${message}`); }
 }
+check('note tree groups diff and comment and ignores placeholders and repeat source notes', () => {
+    const data = makeData(4, 1) as unknown as WordflowViewData;
+    assert(treeEvents(data.days).length === 0, 'empty history must stay empty');
+    data.days[0].history = [{ ...data.entries[0], record: 'a', diff: 'change', comment: 'memo', note: 'legacy' }];
+    data.days[1].history = data.days[0].history;
+    data.days[2].history = [{ ...data.entries[0], record: 'b', diff: ' ', note: '\u200B' }];
+    data.days[3].history = [{ ...data.entries[0], record: 'c', diff: '', note: 'final' }];
+    assert(treeEvents(data.days).map(e => e.diff + '/' + e.comment).join('|') === 'change/memo|/final', 'expected aligned comment and fallback');
+    data.days[0].history.push({ ...data.entries[0], filePath: 'Other.md', record: 'a', diff: 'extra', note: '' });
+    assert(treeEvents(data.days).length === 3, 'same recorder must include both files once');
+    const parsed = parseWordflowQuery('NOTE TREE\nFILE "A B.md"');
+    assert(parsed.view === 'NOTE TREE' && parsed.file === 'A B.md', 'expected one file');
+});
+
+check('trend never selects an arbitrary note from the gallery', () => {
+    const container = new TestElement();
+    (renderer as unknown as {renderNoteTrend(c: TestElement, d: unknown, q: object): void}).renderNoteTrend(container, makeData(7, 2), {});
+    assert(container.findByClass('wordflow-view-legend-dot')[0].style.backgroundColor === 'var(--text-muted)', 'neutral marker');
+    assert(container.findByClass('wordflow-view-legend-label')[0].textContent === 'Requires a specified note', 'missing file hint');
+    assert(!container.findByClass('wordflow-stock-line').length, 'no synthetic data');
+});
+
+check('invalid view options do not silently fall back', () => {
+    for (const input of ['SUMARY', 'CFD\nMODE bad', 'SUMMARY\nLIMIT 2x', 'NOTE TREE\n2026-02-31 to 2026-03-01', 'SUMMARY\nWRONG']) {
+        assert(Boolean(parseWordflowQuery(input).invalid), input);
+    }
+});
+
+check('dashboard code blocks round-trip through the embedded parser', () => {
+    const query = { view: 'CFD', recorderName: 'Daily Tracker', periodText: 'Past 7 days', field: 'readEditTime', mode: 'note', limit: 8 } as const;
+    const block = wordflowBlock(query);
+    assert(block === '```wordflow\nCFD\nRECORDER "Daily Tracker"\nPAST 7 DAYS\nVALUE readEditTime\nMODE note\nLIMIT 8\n```', 'expected a complete fenced block');
+    const custom = wordflowBlock({ ...query, file: 'Folder/A B.md', periodText: '2026-01-01 to 2026-01-15' });
+    const parsed = parseWordflowQuery(custom.split('\n').slice(1, -1).join('\n'));
+    assert(parsed.file === 'Folder/A B.md' && parsed.periodText === '2026-01-01 TO 2026-01-15' && parsed.recorderName === query.recorderName && parsed.limit === 8, 'expected filters to survive copy');
+});
+
 check('tag resolver keeps configured groups and individual unmatched tags while ignoring untagged notes', () => {
     const configs = [{ tags: ['draft', '#writing'], color: '#ff0000', groupName: 'Writing' }];
     const resolved = resolveTagGroups(['#draft', 'misc', 'misc'], configs);
@@ -167,7 +206,7 @@ check('configured tags collapse into one named group, or one combined label with
         color: '#3366cc',
     }]);
     assert(unnamed.configuredGroups.length === 1, 'expected one unnamed configured group');
-    assert(unnamed.configuredGroups[0].label === '#project/ssssss #project/other', 'expected all configured tags on one line');
+    assert(unnamed.configuredGroups[0].label === 'project/ssssss project/other', 'expected all configured tags on one line');
 });
 
 check('Wordflow tag mode ignores untagged notes and limits actual tag groups by value', () => {
@@ -251,13 +290,14 @@ check('fishbone tag mode applies one color per group and LIMIT caps global group
     assert(new Set(branchColors).size === 2, 'expected each tag group to keep one color across days');
 });
 
-check('fishbone adapts its angle while keeping 20 labels per day collision-free', () => {
+check('fishbone adapts its angle while keeping 8 labels and Others per day collision-free', () => {
     const container = new TestElement();
     (renderer as never as { renderFishbone(c: TestElement, d: unknown, q: { limit?: number }): void }).renderFishbone(container, makeData(7, 20), {});
     const branches = container.findByClass('wordflow-fishbone-branch');
     const labels = container.findByClass('wordflow-fishbone-label');
-    assert(branches.length === 140, 'expected 20 branches for each of seven days');
-    assert(labels.length === 140, 'expected one label for every branch');
+    assert(branches.length === 63, 'expected 8 branches plus Others for each of seven days');
+    assert(labels.length === 63, 'expected one label for every branch');
+    assert(labels.filter(label => label.getAttribute('aria-label') === 'Others: 78').length === 7, 'expected the remaining 12 values summed per day');
     const geometry = branches.map((branch, index) => {
         const match = (branch.getAttribute('d') || '').match(/^M ([-\d.]+) ([-\d.]+) L ([-\d.]+) ([-\d.]+) H ([-\d.]+)$/);
         assert(Boolean(match), 'expected one diagonal followed by one horizontal segment');
@@ -269,18 +309,18 @@ check('fishbone adapts its angle while keeping 20 labels per day collision-free'
         const dx = Math.abs(elbowX - startX);
         const dy = Math.abs(elbowY - startY);
         const labelCenter = parseFloat(labels[index].style.left || 'NaN');
-        assert(Math.abs(labelCenter - ((elbowX + tailEndX) / 2 + 6)) < 0.02, 'expected each name consistently offset right from its horizontal tail');
+        assert(Math.abs(labelCenter - ((elbowX + tailEndX) / 2 - 6)) < 0.02, 'expected each name consistently offset left from its horizontal tail');
         return {
             angle: Math.atan2(dy, dx) * 180 / Math.PI,
             diagonal: Math.hypot(dx, dy),
             tail: Math.abs(tailEndX - elbowX),
         };
     });
-    assert(geometry.every(item => item.angle >= 60 && item.angle <= 70), 'expected seven-day high load to keep a spacious angle');
+    assert(geometry.every(item => Math.abs(item.angle - 80) < 0.03), 'expected seven-day high load to keep a spacious angle');
     assert(geometry.every(item => Math.abs(item.angle - geometry[0].angle) < 0.02), 'expected one global adaptive angle');
     assert(geometry.every(item => Math.abs(item.tail - geometry[0].tail) < 0.02 && item.tail >= 40), 'expected equal visible horizontal tails');
     for (let dayIndex = 0; dayIndex < 7; dayIndex++) {
-        const dayGeometry = geometry.slice(dayIndex * 20, (dayIndex + 1) * 20);
+        const dayGeometry = geometry.slice(dayIndex * 9, (dayIndex + 1) * 9);
         const increments = dayGeometry.slice(1).map((item, index) => item.diagonal - dayGeometry[index].diagonal);
         assert(increments.every(value => Math.abs(value - increments[0]) < 0.03 && value >= 16), 'expected diagonal lengths to grow by one fixed step');
     }
@@ -300,7 +340,7 @@ check('fishbone adapts its angle while keeping 20 labels per day collision-free'
     }
 });
 
-check('fishbone uses the available width and keeps the final day forward-facing', () => {
+check('fishbone uses the available width and keeps the final day facing left', () => {
     const container = new TestElement();
     (renderer as never as { renderFishbone(c: TestElement, d: unknown, q: { limit?: number }): void }).renderFishbone(container, makeData(7, 9), {});
     const branches = container.findByClass('wordflow-fishbone-branch');
@@ -324,13 +364,14 @@ check('fishbone uses the available width and keeps the final day forward-facing'
             tail: Math.abs(tailEndX - elbowX),
         };
     });
-    assert(parsed.every(item => item.angle >= 64 && item.angle <= 74), 'expected a balanced, less vertical angle for ordinary load');
+    assert(parsed.every(item => Math.abs(item.angle - 80) < 0.03), 'expected the capped angle at nine groups');
     assert(parsed.every(item => item.tail >= 70), 'expected longer readable horizontal tails');
     const finalDay = parsed.slice(-9);
-    assert(finalDay.every(item => item.elbowX > item.startX && item.tailEndX > item.elbowX), 'expected the final day to face forward');
+    assert(finalDay.every(item => item.elbowX < item.startX && item.tailEndX < item.elbowX), 'expected the final day to face left');
     assert(Math.max(...finalDay.map(item => item.tailEndX)) <= stageWidth - 12, 'expected the final day to remain inside the stage');
     const nodeXs = nodes.map(node => parseFloat(node.style.left || '0'));
-    assert((Math.max(...nodeXs) - Math.min(...nodeXs)) / stageWidth >= 0.7, 'expected day nodes to use at least 70% of chart width');
+    assert(Math.abs(stageWidth - Math.max(...nodeXs) - 75) < 0.01, 'expected arrowhead clearance');
+    assert(Math.abs(Math.min(...parsed.map(item => item.tailEndX)) - stageWidth * 0.03) < 0.02, 'expected full use of the chart up to the left margin');
 });
 check('fishbone LIMIT overrides its default', () => {
     const container = new TestElement();
@@ -338,7 +379,7 @@ check('fishbone LIMIT overrides its default', () => {
     assert(container.findByClass('wordflow-fishbone-branch').length === 4, 'expected four branches');
 });
 
-check('fishbone labels are frameless and shifted right of their tails', () => {
+check('fishbone labels are frameless and shifted left of their tails', () => {
     const container = new TestElement();
     (renderer as never as { renderFishbone(c: TestElement, d: unknown, q: { limit?: number }): void }).renderFishbone(container, makeData(1, 1), {});
     const branch = container.findByClass('wordflow-fishbone-branch')[0];
@@ -346,7 +387,7 @@ check('fishbone labels are frameless and shifted right of their tails', () => {
     const match = (branch.getAttribute('d') || '').match(/L ([-\d.]+) ([-\d.]+) H ([-\d.]+)$/);
     assert(Boolean(match), 'expected fishbone branch geometry');
     const midpoint = (Number(match![1]) + Number(match![3])) / 2;
-    assert(parseFloat(label.style.left || '0') >= midpoint + 4, 'expected text to move slightly right of the tail midpoint');
+    assert(Math.abs(parseFloat(label.style.left || '0') - midpoint + 6) < 0.02, 'expected text to move slightly left of the tail midpoint');
     assert(label.getAttribute('data-frameless') === 'true', 'expected frameless fishbone labels');
     const css = readFileSync('styles.css', 'utf8');
     const framelessRule = /(?:^|\n)\.wordflow-fishbone-label \{[^}]*background:\s*transparent[^}]*box-shadow:\s*none[^}]*\}/;
@@ -374,6 +415,20 @@ check('CFD LIMIT excludes hidden notes from every visible calculation', () => {
     assert(segments.length === 1, 'expected exactly one visible limited note');
     assert(segments[0].style.height === '100%', 'expected hidden notes not to leave an anonymous grey remainder');
     assert(totals[0].textContent === '3', 'expected the column total to ignore notes beyond LIMIT');
+});
+
+check('disposing charts stops held navigation without pointerup', () => {
+    for (const name of ['renderCfd', 'renderFishbone'] as const) {
+        const container = new TestElement();
+        const cleanup: (() => void)[] = [];
+        (renderer as unknown as Record<typeof name, (el: TestElement, data: unknown, query: object, cleanup: (() => void)[]) => void>)[name](container, makeData(28, 3), {}, cleanup);
+        const previous = container.findByAttribute('aria-label', 'Previous day')[0];
+        previous.dispatch('pointerdown');
+        pendingTimeouts.get(timerId)!();
+        assert(pendingIntervals.size === 1, 'expected active hold');
+        cleanup.forEach(stop => stop());
+        assert(pendingIntervals.size === 0, 'expected disposal to stop repeat');
+    }
 });
 
 check('CFD keeps a fixed 14-day plot and supports day, page, and hold navigation', () => {
@@ -600,16 +655,17 @@ check('Note Trend uses weekdays for This week and Monday anchors for Past 30 day
     assert(new Set(weekLabels).size === weekLabels.length, 'expected one label per ISO-week Monday');
 });
 
-check('Note Trend uses the full plot width and solid compact markers', () => {
+check('Note Trend uses the full plot width and one continuous path', () => {
     const container = new TestElement();
     (renderer as never as { renderNoteTrend(c: TestElement, d: unknown, q: { file: string; periodText?: string }): void })
         .renderNoteTrend(container, makeData(7, 1), { file: 'Note 0.md', periodText: 'Past 7 days' });
     const horizontalGrid = container.findByClass('wordflow-trend-grid-line').find(line => /^M 18 .* H 218$/.test(line.getAttribute('d') || ''));
     assert(Boolean(horizontalGrid), 'expected grid lines to start closer to y-axis labels and extend farther right');
-    const markers = container.findByClass('wordflow-trend-marker');
-    assert(markers.length > 0, 'expected visible trend markers');
-    assert(markers.every(marker => marker.getAttribute('fill') === 'var(--interactive-accent)'), 'expected solid accent-color markers');
-    assert(markers.every(marker => marker.getAttribute('stroke') === null && marker.getAttribute('r') === '0.85'), 'expected compact markers without hollow strokes');
+    const paths = container.findByClass('wordflow-stock-line');
+    assert(paths.length === 1, 'expected a single line');
+    const path = paths[0].getAttribute('d') || '';
+    assert(/^M 18\.00 /.test(path) && /L 218\.00 [\d.]+$/.test(path) && path.split(' L ').length === 7, 'expected all seven daily positions across the full width');
+
 });
 
 check('CFD renders zero days low, adds reference lines, and slides old and new pages', () => {

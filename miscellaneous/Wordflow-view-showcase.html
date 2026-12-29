@@ -1,0 +1,67 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Wordflow Tracker — Wordflow View</title><style>
+*{box-sizing:border-box}body{margin:0;width:1200px;height:800px;overflow:hidden;background:radial-gradient(ellipse at 95% 95%,#c1ede6,transparent 49%),radial-gradient(ellipse at 5% 80%,#c3b6fa,transparent 55%),linear-gradient(130deg,#f0eeff,#e0e5ff);font:16px "Segoe UI",Arial,sans-serif;color:#211e38;--background-primary:#fff;--background-secondary:#f8f9fe;--text-normal:#242139;--text-muted:#66677c;--background-modifier-border:#e3e4f0;--text-faint:#b8bbcf}
+header{display:flex;align-items:center;gap:21px;padding:24px 60px 21px}h1{font-size:54px;letter-spacing:-2.4px;margin:0;line-height:1.14}p{margin:6px 0 0;color:#595679;font-size:21px}header svg{filter:drop-shadow(0 7px 9px #6451cc33)}main{margin:auto;width:1090px;padding:0 27px 20px;background:#ffffffed;box-shadow:0 19px 55px #37337b2e;border-radius:22px;border:1px solid white}
+nav,.row,.title,.legend{display:flex;align-items:center}nav{height:63px;gap:24px}nav strong{font-size:23px;letter-spacing:-.6px}nav span{color:#686782;font-size:15px;font-weight:600}nav .active{background:#ede9ff;border-radius:9px;padding:8px 15px;color:#6041cf}nav small{margin-left:auto;color:#61627a;font-size:15px}article{background:white;border:1px solid #e3e4ee;border-radius:15px;padding:16px 20px;box-shadow:0 3px 8px #34335806}.row{gap:16px;margin-bottom:16px}.row article{height:222px}.left{width:59%}.right{flex:1}.title{font-weight:650;font-size:20px;letter-spacing:-.4px;gap:10px}.title small{font-size:14px;color:#73758b;margin-left:auto;font-weight:400;letter-spacing:0}.plot{display:block;width:100%;height:140px;margin-top:4px}.legend{justify-content:space-between;font-size:13px;color:#72728b}.bar{display:grid;grid-template-columns:135px 1fr 49px;align-items:center;column-gap:13px;font-size:15px;margin-top:19px}.bar b{text-align:right;font-variant-numeric:tabular-nums}.bar i{background:#f0f1f8;border-radius:8px;height:11px}.bar em{display:block;height:100%;border-radius:8px}
+.tree{padding:15px 19px 16px}.tree .title{margin-bottom:12px}.actions{display:flex;gap:13px;margin-left:auto;color:#70728b}.actions svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.wf-tree {
+    --line: var(--background-modifier-border);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+    color: var(--text-normal);
+}
+.wf-tree-body {
+    min-height: 154px;
+    display: grid;
+    grid-template-columns: 72px var(--tracks) minmax(0, 1fr);
+    align-content: start;
+    padding: 12px;
+    background: repeating-linear-gradient(to bottom, transparent 0 47px,
+        color-mix(in srgb, var(--line) 40%, transparent) 47px 48px), var(--background-secondary);
+}
+.wf-tree-row {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: 72px var(--tracks) minmax(0, 1fr);
+    align-items: center;
+    min-height: 48px;
+    padding-block: 4px;
+    z-index: 1;
+}
+.wf-tree-rail { grid-column: 2; transform: translateX(-50%); margin-block: 12px; opacity: .23; border-radius: 8px; }
+.wf-tree-row time { font-size: 11px; overflow-wrap: anywhere; color: var(--text-muted); }
+.wf-tree-pill b { font-size: 11px; }
+.wf-tree-pill b::before {
+    content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px;
+    border-radius: 50%; background: var(--lane);
+}
+.wf-tree-branch { margin-left: var(--track); height: 1px; background: var(--text-faint, #888); position: relative; }
+.wf-tree-branch span {
+    position: absolute; top: -5px; left: -5px; width: 11px; height: 11px; border-radius: 50%;
+    background: var(--background-primary); border: 2px solid var(--lane);
+}
+.wf-tree-text { min-width: 0; }
+.wf-tree-comment { color: var(--text-muted); }
+.wf-tree-text > * + .wf-tree-comment { margin-top: 3px; }
+.wf-tree-pill {
+    display: grid;
+    grid-template-columns: fit-content(40%) minmax(0, 1fr);
+    align-items: baseline;
+    min-width: 0;
+    box-sizing: border-box;
+    justify-self: start; max-width: 100%; border-radius: 16px; border: 1px solid var(--line);
+    padding: 6px 12px; font-size: 13px; line-height: 1.55; background: var(--background-primary);
+    overflow-wrap: anywhere; white-space: pre-wrap;
+}
+.wf-tree-pill b { margin-right: 10px; color: var(--text-normal); }
+.wf-tree-row:hover .wf-tree-pill { border-color: var(--lane); }
+.wf-tree-row:hover .wf-tree-branch span { background: var(--lane); }
+
+.tree .wf-tree-body{padding:9px 18px}.tree .wf-tree-row{min-height:45px;padding-block:4px}.tree .wf-tree-pill{font-size:15px;padding:5px 14px;line-height:1.38}.tree .wf-tree-pill b{font-size:14px;margin-right:16px}.tree time{font-size:13px}.tree .wf-tree-comment{font-size:14px}.tree .wf-tree-row:first-child time{color:#704de1;font-weight:bold}
+</style>
+</head><body><header><svg width="82" height="82" viewBox="0 0 82 82"><defs><linearGradient id="w" x2="1" y2="1"><stop stop-color="#9475ff"></stop><stop offset="1" stop-color="#5436bd"></stop></linearGradient></defs><rect width="82" height="82" rx="23" fill="url(#w)"></rect><path d="M16 27L29 57 41 34 53 57 66 23" fill="none" stroke="white" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"></path><circle cx="66" cy="23" r="6" fill="#80f4d5"></circle></svg><div><h1>Wordflow Tracker</h1><p>Track your writing, compare notes, and revisit what changed.</p></div></header>
+<main><nav><strong>Wordflow View</strong><span class="active">Pinned</span><span>Overview / Configuration</span><small>Daily Tracker　 /　 Past 14 days</small></nav>
+<div class="row"><article class="left"><div class="title">Note trend<small>Field Journal　·　1,400 words</small></div><svg class="plot" viewBox="0 0 512 140" preserveAspectRatio="none"><defs><linearGradient id="a" x2="0" y2="1"><stop stop-color="#7654e7" stop-opacity=".25"></stop><stop offset="1" stop-color="#7654e7" stop-opacity=".01"></stop></linearGradient></defs><path d="M0 12H512M0 51H512M0 90H512M0 129H512" stroke="#e8e7f2"></path><path d="M2 105.9 L41 91.44999999999999 L80 95.69999999999999 L119 76.15 L158 84.65 L197 69.35 L236 53.19999999999999 L275 59.57499999999999 L314 49.8 L353 36.19999999999999 L392 48.099999999999994 L431 23.44999999999999 L470 29.39999999999999 L509 8.999999999999986V129H2Z" fill="url(#a)"></path><path d="M2 105.9 L41 91.44999999999999 L80 95.69999999999999 L119 76.15 L158 84.65 L197 69.35 L236 53.19999999999999 L275 59.57499999999999 L314 49.8 L353 36.19999999999999 L392 48.099999999999994 L431 23.44999999999999 L470 29.39999999999999 L509 8.999999999999986" fill="none" stroke="#7250df" stroke-width="3.7" stroke-linejoin="round" stroke-linecap="round"></path></svg><div class="legend"><span>Dec 16</span><span>Dec 19</span><span>Dec 22</span><span>Dec 25</span><span>Dec 29</span></div></article>
+<article class="right"><div class="title">Contribution leaderboard<small>Words added</small></div><div class="bar"><span>Field Journal</span><i><em style="width:100%;background:#7459de"></em></i><b>1,625</b></div><div class="bar"><span>Design Systems</span><i><em style="width:78%;background:#19a893"></em></i><b>1,268</b></div><div class="bar"><span>Reading Notes</span><i><em style="width:60%;background:#ea8c46"></em></i><b>975</b></div><div class="bar"><span>Atlas of Cities</span><i><em style="width:41%;background:#538bea"></em></i><b>666</b></div></article></div>
+<article class="tree"><div class="title">Note tree<div class="actions"><svg viewBox="0 0 24 24"><path d="M3 14V3H21V13M3 14L9 8L14 13L17 10L21 14M16 15V22M13 19L16 22L19 19"></path></svg><svg viewBox="0 0 24 24"><path d="M7 6L1 12L7 18M17 6L23 12L17 18M14 4L10 20"></path></svg><svg viewBox="0 0 24 24"><path d="M7 3H17L16 10L20 15H4L8 10ZM12 15V22"></path></svg></div></div><div id="timeline"><div class="wf-tree"><div class="wf-tree-body" style="--tracks: 74px;"><div class="wf-tree-row" style="--lane: #7459de; --track: 8px; grid-row-start: 1; grid-row-end: auto;"><time aria-label="Today">Today</time><div class="wf-tree-branch"><span></span></div><div class="wf-tree-pill" aria-label="Field Journal.md"><b>Field Journal</b><div class="wf-tree-text"><div>Added sketches from the river walk.</div><div class="wf-tree-comment">Revisit the east bank at sunrise.</div></div></div></div><div class="wf-tree-row" style="--lane: #19a893; --track: 26px; grid-row-start: 2; grid-row-end: auto;"><time aria-label="Dec 28">Dec 28</time><div class="wf-tree-branch"><span></span></div><div class="wf-tree-pill" aria-label="Design Systems.md"><b>Design Systems</b><div class="wf-tree-text"><div>Defined spacing rules for compact layouts.</div></div></div></div><div class="wf-tree-row" style="--lane: #ea8c46; --track: 44px; grid-row-start: 3; grid-row-end: auto;"><time aria-label="Dec 27">Dec 27</time><div class="wf-tree-branch"><span></span></div><div class="wf-tree-pill" aria-label="Reading Notes.md"><b>Reading Notes</b><div class="wf-tree-text"><div>Collected three passages on creative habits.</div><div class="wf-tree-comment">Compare these with last week’s annotations.</div></div></div></div><div class="wf-tree-row" style="--lane: #7459de; --track: 8px; grid-row-start: 4; grid-row-end: auto;"><time aria-label="Dec 26">Dec 26</time><div class="wf-tree-branch"><span></span></div><div class="wf-tree-pill" aria-label="Field Journal.md"><b>Field Journal</b><div class="wf-tree-text"><div>Reworked the opening paragraph.</div></div></div></div><div class="wf-tree-rail" style="grid-row-start: 1; grid-row-end: 5; margin-left: 8px; background-color: rgb(116, 89, 222); width: 9px;"></div><div class="wf-tree-rail" style="grid-row-start: 2; grid-row-end: 3; margin-left: 26px; background-color: rgb(25, 168, 147); width: 9px;"></div><div class="wf-tree-rail" style="grid-row-start: 3; grid-row-end: 4; margin-left: 44px; background-color: rgb(234, 140, 70); width: 9px;"></div></div></div></div></article></main>
+</body></html>

@@ -41,6 +41,10 @@ export interface GeneralSettingsResources {
         name: string;
         desc: string;
     };
+    showViewRibbonIcon: {
+        name: string;
+        desc: string;
+    };
     ignoredFolders: {
         name: string;
         desc: DescriptionType;

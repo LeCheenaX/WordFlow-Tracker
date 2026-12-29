@@ -1,4 +1,4 @@
-import { TFile, moment } from 'obsidian';
+import { moment } from 'obsidian';
 import { ExistingData } from '../Recorder/DataRecorder';
 import { DataRecorder } from '../Recorder/DataRecorder';
 import { MetaDataParser } from '../Recorder/MetaDataParser';
@@ -37,6 +37,7 @@ export interface WordflowGroup {
 }
 
 export interface DailyBucket {
+    history?: (WordflowEntry & { diff: string; comment?: string; note: string; record: string })[];
     date: moment.Moment;
     dateKey: string;
     entries: WordflowEntry[];
@@ -137,12 +138,15 @@ export class WordflowDataSource {
         const entries: WordflowEntry[] = [];
         const selectedFilePath = query.file ? this.resolveFilePath(query.file) : undefined;
 
+        const records = new Map<string, Map<string, ExistingData>>();
         const cursor = moment(range.start).startOf('day');
         while (cursor.isSameOrBefore(range.end, 'day')) {
-            const dayEntries = await this.collectDay(recorder, cursor, field, selectedFilePath);
+            const history: NonNullable<DailyBucket['history']> = [];
+            const dayEntries = await this.collectDay(recorder, cursor, field, selectedFilePath, history, records);
             const dayTotal = dayEntries.reduce((sum, entry) => sum + entry.value, 0);
             const dateKey = cursor.format('YYYY-MM-DD');
             days.push({
+                history,
                 date: cursor.clone(),
                 dateKey,
                 entries: dayEntries,
@@ -152,7 +156,9 @@ export class WordflowDataSource {
             cursor.add(1, 'day');
         }
 
-        this.assignEntryColors(entries, mode);
+        const history = days.flatMap(day => day.history ?? []);
+        this.assignEntryColors(mode === 'note' ? [...entries, ...history] : history, 'note');
+        if (mode === 'tag') this.assignEntryColors(entries, mode);
 
         return {
             recorder,
@@ -216,31 +222,36 @@ export class WordflowDataSource {
         return recorder.config?.name ?? this.plugin.settings.name ?? 'Recorder';
     }
 
-    private async collectDay(recorder: DataRecorder, date: moment.Moment, field: string, selectedFilePath?: string): Promise<WordflowEntry[]> {
+    private async collectDay(recorder: DataRecorder, date: moment.Moment, field: string, selectedFilePath: string | undefined, history: NonNullable<DailyBucket["history"]>, records: Map<string, Map<string, ExistingData>>): Promise<WordflowEntry[]> {
         const recordNote = recorder.getRecordNote(date.valueOf());
         if (!recordNote) return [];
 
-        const dataMap = await recorder.getParser().extractData(recordNote);
+        const firstRead = !records.has(recordNote.path);
+        const dataMap = records.get(recordNote.path) ?? await recorder.getParser().extractData(recordNote);
+        records.set(recordNote.path, dataMap);
         const entries: WordflowEntry[] = [];
 
         dataMap.forEach((rowData, filePath) => {
             if (filePath === '|M|E|T|A|D|A|') return;
             if (selectedFilePath && filePath !== selectedFilePath) return;
+            const hasText = [rowData.diff, rowData.comment, rowData.note].some(text => text?.replace(/\u200B/g, '').trim());
             const value = this.getFieldValue(rowData, field);
-            if (value === null || value === 0) return;
+            if (!value && !hasText) return;
 
             const file = this.plugin.app.vault.getFileByPath(filePath);
             const tags = file ? this.tagColorManager.getFileTags(this.plugin.app, file) : [];
-            entries.push({
+            const entry: WordflowEntry = {
                 date: date.clone(),
                 dateKey: date.format('YYYY-MM-DD'),
                 filePath,
                 fileName: rowData.fileName !== 'unknown' ? rowData.fileName : (file?.basename ?? filePath),
-                value,
+                value: value ?? 0,
                 color: '',
                 tags,
                 tagGroups: [],
-            });
+            };
+            if (firstRead && hasText) history.push({ ...entry, diff: rowData.diff, comment: rowData.comment, note: rowData.note, record: recordNote.path });
+            if (value) entries.push(entry);
         });
 
         return entries;

@@ -60,7 +60,7 @@ export class BulletListParser{
         for (let i = 0; i < lines.length; i++) {
             if (!lines[i].trim()) continue; // skip empty line
             let isGroupStart = true;
-            let groupData: Record<string, string> = {};
+            const groupData: Record<string, string> = {};
             
             // Check if current line could be start of a list group
             for (let j = 0; j < this.patternLineNum; j++) {
@@ -169,6 +169,7 @@ export class BulletListParser{
                     ListData.statBar.fromNote(groupData.statBar)
                 }
 
+                ListData.note = groupData.note || '\u200B';
                 if (groupData.comment !== '') ListData.comment = groupData.comment;
 
                 if (groupData.editTime !== undefined) ListData.editTime = restoreTimeString(groupData.editTime);
@@ -278,7 +279,7 @@ export class BulletListParser{
                 linkText = this.plugin.app.metadataCache.fileToLinktext(file, '');
             }
             
-            let line = this.syntax
+            const line = this.syntax
                 .replace(/\${modifiedNote}/g, linkText)
                 .replace(/\${noteTitle}/g, data.fileName)
                 .replace(/\${lastModifiedTime}/g, typeof data.lastModifiedTime === 'number' 
@@ -292,6 +293,7 @@ export class BulletListParser{
                 .replace(/\${docWords}/g, data.docWords.toString())
                 .replace(/\${editedPercentage}/g, data.editedPercentage.toNote())
                 .replace(/\${statBar}/g, data.statBar.toNote())
+                .replace(/\${note}/g, () => data.note || '\u200B')
                 .replace(/\${comment}/g, data.comment)
                 .replace(/\${editTime}/g, formatTime(data.editTime))
                 .replace(/\${readTime}/g, formatTime(data.readTime))

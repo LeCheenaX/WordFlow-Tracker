@@ -13,7 +13,7 @@ export interface ContextRange {
  * Splits on . or 。
  * @param range - Number of sentences to include before and after (0 = only the sentence with changes)
  */
-export function extractSentenceContext(content: string, changeRanges: ContextRange[], range: number = 0): string {
+export function extractSentenceContext(content: string, changeRanges: ContextRange[], range = 0): string {
     const sentences = splitIntoSentences(content);
     const sentenceRanges = getSentenceRanges(content, sentences);
     
@@ -54,7 +54,7 @@ export function extractSentenceContext(content: string, changeRanges: ContextRan
  * Blocks are separated by empty lines
  * @param range - Number of blocks to include before and after (0 = only the block with changes)
  */
-export function extractBlockContext(content: string, changeRanges: ContextRange[], range: number = 0): string {
+export function extractBlockContext(content: string, changeRanges: ContextRange[], range = 0): string {
     const blocks = splitIntoBlocks(content);
     const blockRanges = getBlockRanges(content, blocks);
     

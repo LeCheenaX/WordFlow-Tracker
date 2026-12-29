@@ -2,6 +2,7 @@ import { moment } from 'obsidian';
 
 export type WordflowViewType =
     | 'SUMMARY'
+    | 'NOTE TREE'
     | 'NOTE TREND'
     | 'FISHBONE'
     | 'WEEKDAY PROFILE'
@@ -25,11 +26,13 @@ export interface WordflowViewQuery {
     limit?: number;
     periodText?: string;
     title?: string;
+    invalid?: string;
 }
 
 const VIEW_ALIASES: Record<string, WordflowViewType> = {
     SUMMARY: 'SUMMARY',
     'NOTE TREND': 'NOTE TREND',
+    'NOTE TREE': 'NOTE TREE',
     TREND: 'NOTE TREND',
     FISHBONE: 'FISHBONE',
     'NOTE FISHBONE': 'FISHBONE',
@@ -62,11 +65,17 @@ export function parseWordflowQuery(source: string): WordflowViewQuery {
 
     if (lines[0]) {
         const normalizedView = lines[0].toUpperCase();
-        query.view = VIEW_ALIASES[normalizedView] ?? 'SUMMARY';
+        if (!VIEW_ALIASES[normalizedView]) query.invalid = lines[0];
+        else query.view = VIEW_ALIASES[normalizedView];
     }
 
     for (const line of lines.slice(1)) {
         const upper = line.toUpperCase();
+        if (query.invalid) break;
+        if (/^(RECORDER|FILE|TITLE|FIELD|VALUE) ["']/.test(upper) && (line[line.length - 1] !== line.split(' ')[1][0] || line.length <= line.indexOf(' ') + 3)) {
+            query.invalid = line;
+            break;
+        }
         if (upper.startsWith('RECORDER ')) {
             query.recorderName = unquote(line.slice('RECORDER '.length).trim());
         } else if (upper.startsWith('VALUE ')) {
@@ -80,13 +89,18 @@ export function parseWordflowQuery(source: string): WordflowViewQuery {
         } else if (upper.startsWith('FILE ')) {
             query.file = unquote(line.slice('FILE '.length).trim());
         } else if (upper.startsWith('LIMIT ')) {
-            const limit = parseInt(line.slice('LIMIT '.length).trim(), 10);
-            if (!Number.isNaN(limit) && limit > 0) query.limit = limit;
+            const limit = Number(line.slice(6));
+            if (Number.isSafeInteger(limit) && limit > 0) query.limit = limit;
+            else query.invalid = line;
         } else if (upper.startsWith('TITLE ')) {
             query.title = unquote(line.slice('TITLE '.length).trim());
         } else if (isPeriodLine(line)) {
-            query.periodText = normalizePeriodText(line);
-        }
+            const dates: string[] = line.match(/\d{4}-\d{2}-\d{2}/g) ?? [];
+            if (dates.some(date => Number.isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0, 10) !== date) ||
+                (dates.length === 2 && dates[0] > dates[1]) || /^PAST 0+ /i.test(line)) query.invalid = line;
+            else query.periodText = normalizePeriodText(line);
+        } else query.invalid = line;
+        if (/^(MODE |GROUP BY )/.test(upper) && !query.mode) query.invalid = line;
     }
 
     return query;
@@ -183,4 +197,18 @@ function normalizePeriodText(line: string): string {
 
 function unquote(value: string): string {
     return value.replace(/^["']|["']$/g, '');
+}
+
+export function wordflowBlock(q: WordflowViewQuery): string {
+    return [
+        '```wordflow',
+        q.view,
+        q.recorderName && 'RECORDER "' + q.recorderName + '"',
+        q.periodText?.toUpperCase(),
+        q.field && 'VALUE ' + q.field,
+        q.mode && 'MODE ' + q.mode,
+        q.file && 'FILE "' + q.file + '"',
+        q.limit && 'LIMIT ' + q.limit,
+        '```',
+    ].filter(Boolean).join('\n');
 }

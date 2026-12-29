@@ -55,7 +55,7 @@ export class MetaDataParser{
             this.setPatterns();
         }
 
-        let YAMLData: Record<string, string|undefined> = {};
+        const YAMLData: Record<string, string|undefined> = {};
         
         // Parse syntax to fetch varName and user customized name for varName variable
         for (const pattern of this.patterns) {
@@ -193,7 +193,7 @@ export class MetaDataParser{
                 
         for (const data of mergedData) {
             const lastModifiedTime = typeof data.lastModifiedTime === 'number' ? moment(data.lastModifiedTime).format(this.timeFormat) : String(data.lastModifiedTime ?? '');
-            let line = this.syntax
+            const line = this.syntax
                 .replace(/\${totalEdits}/g, String(data.totalEdits ?? 0))
                 .replace(/\${totalWords}/g, String(data.totalWords ?? 0))
                 .replace(/\${totalEditTime}/g, formatTime(data.totalEditTime ?? 0))

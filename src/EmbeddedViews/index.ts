@@ -1,4 +1,4 @@
-import { Component, setIcon, setTooltip } from 'obsidian';
+import { Component, MarkdownRenderChild, setIcon, setTooltip } from 'obsidian';
 import { parseWordflowQuery } from './query';
 import { WordflowEmbeddedViewRenderer } from './renderer';
 import type WordflowTrackerPlugin from '../main';
@@ -6,18 +6,24 @@ import type WordflowTrackerPlugin from '../main';
 export function registerWordflowEmbeddedViews(plugin: WordflowTrackerPlugin): void {
     const renderer = new WordflowEmbeddedViewRenderer(plugin);
 
-    plugin.registerMarkdownCodeBlockProcessor('wordflow', (source, el, _ctx) => {
-        const component = new Component();
-        component.load();
-        plugin.register(() => component.unload());
+    plugin.registerMarkdownCodeBlockProcessor('wordflow', (source, el, ctx) => {
+        const component = new MarkdownRenderChild(el);
+        ctx.addChild(component);
 
-        const query = parseWordflowQuery(source);
-        renderer.render(el, query);
-        installCopyPngButton(el, renderer, component);
+        let query = parseWordflowQuery(source);
+        let frame: Component | undefined;
+        const refresh = () => {
+            if (frame) component.removeChild(frame);
+            frame = component.addChild(new Component());
+            frame.register(renderer.render(el, query, undefined, state => { query = state; }));
+            installCopyPngButton(el, renderer, frame, plugin.i18n.t('views.Copy PNG'));
+        };
+        component.registerEvent(plugin.viewEvents.on('refresh', refresh));
+        refresh();
     });
 }
 
-function installCopyPngButton(el: HTMLElement, renderer: WordflowEmbeddedViewRenderer, component: Component): void {
+function installCopyPngButton(el: HTMLElement, renderer: WordflowEmbeddedViewRenderer, component: Component, label: string): void {
     const shell = el.querySelector<HTMLElement>('.wordflow-view-shell');
     if (!shell) return;
 
@@ -29,10 +35,10 @@ function installCopyPngButton(el: HTMLElement, renderer: WordflowEmbeddedViewRen
     button.type = 'button';
     button.addClass('wordflow-codeblock-copy-png-button');
     button.addClass('edit-block-button');
-    button.setAttribute('aria-label', 'Copy view as PNG');
+    button.setAttribute('aria-label', label);
     setIcon(button, 'image-down');
-    setTooltip(button, 'Copy PNG', { placement: 'top', delay: 200 });
-    button.addEventListener('click', (evt) => {
+    setTooltip(button, label, { placement: 'top', delay: 200 });
+    component.registerDomEvent(button, 'click', (evt) => {
         evt.preventDefault();
         evt.stopPropagation();
         void renderer.copyViewAsPng(shell);
