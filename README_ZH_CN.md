@@ -5,6 +5,8 @@
 
 <img width="1200" height="900" alt="wordflow-banner" src="https://github.com/user-attachments/assets/8b53535d-b299-4263-865c-57500bfd0386" />
 
+<img width="1200" height="800" alt="Wordflow-view-showcase" src="https://github.com/user-attachments/assets/e72742b2-8e80-467d-af70-a4f20c9ffcf5" />
+
 ## 介绍
 WordFlow Tracker 是一个轻量级插件，可以跟踪每个笔记的专注时间和编辑统计数据，并自动记录到你的日记或周期性笔记中。
 
@@ -14,9 +16,13 @@ WordFlow Tracker 是一个轻量级插件，可以跟踪每个笔记的专注时
 ### 核心功能
 - 跟踪每个笔记的专注时间、编辑次数和编辑字数。
 - 通过多种视图显示统计数据比例：
-    - 文件列表视图。
-    - 标签列表视图：*支持可折叠分组和双层进度条*
-    - 热力图视图：*支持自定义颜色渐变和笔记导航*
+	- 嵌入视图: *一键在新窗口调出你收藏的视图, 或者通过Templates插件将视图嵌入你的日记*
+	  
+      <img width="1417" height="1147" alt="image" src="https://github.com/user-attachments/assets/9e65ef35-7306-4a91-a65f-89de86ebae78" />
+    - 侧栏视图: *在侧边栏展示 3 种预设视图*
+    	- 文件列表视图；
+    	- 标签列表视图：*支持可折叠分组和双层进度条*
+   		- 热力图视图：*支持自定义颜色渐变和笔记导航*
 - 支持通过字段别名自定义状态栏显示内容。
   
   ![image](https://github.com/user-attachments/assets/51ce15a6-a935-46c2-9676-5525bd6b092f)
