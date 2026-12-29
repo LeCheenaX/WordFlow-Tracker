@@ -5,6 +5,8 @@
 
 <img width="1200" height="900" alt="wordflow-banner" src="https://github.com/user-attachments/assets/8b53535d-b299-4263-865c-57500bfd0386" />
 
+<img width="1200" height="800" alt="Wordflow-view-showcase" src="https://github.com/user-attachments/assets/e72742b2-8e80-467d-af70-a4f20c9ffcf5" />
+
 ## Introduction
 WordFlow Tracker is a lite plugin that tracks your focused time and edit statistics on each note and automatically records to your daily note or periodic notes. 
 
@@ -15,9 +17,13 @@ WordFlow Tracker is a lite plugin that tracks your focused time and edit statist
 - Tracking the focused time, number of edits, edited words per note.
 - Record the modified data automatically when the note is closed. Alternatively, use command or button to record all notes.
 - Display the portions of statistics with multiple views:
-    - file list view:
-    - tag list view: *with collapsible groups and dual-layer progress bars*
-    - heatmap view: *with custom color gradients and note navigation*
+	- Embedded views: *show any views in a pop up windows, or embed any views in your periodic notes with templates plugins*
+	  
+      <img width="1417" height="1147" alt="image" src="https://github.com/user-attachments/assets/9e65ef35-7306-4a91-a65f-89de86ebae78" />
+    - Side bar views: *show 3 provided views in your sidebar*
+    	- file list view:
+    	- tag list view: *with collapsible groups and dual-layer progress bars*
+    	- heatmap view: *with custom color gradients and note navigation*
 - AI-Powered Change Tracking: Automatically generates human-readable summaries of note modifications using LLM integration. Use the `${diff}` variable in your recording syntax to have AI summarize what changed — with configurable prompts, multi-language support.
 - Display changes in a bar style to show the portion of original contents(yellow) v.s. modified contents(red: deleted words, green: added words).
 
