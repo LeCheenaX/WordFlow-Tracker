@@ -19,8 +19,10 @@ WordFlow Tracker is a lite plugin that tracks your focused time and edit statist
 - Display the portions of statistics with multiple views:
 	- Embedded views: *show any views in a pop up windows, or embed any views in your periodic notes with templates plugins*
 	  
+	  <img width="905" height="1328" alt="image" src="https://github.com/user-attachments/assets/169e1641-5e69-4df9-a425-5806689cc45c" />
+
       <img width="1417" height="1147" alt="image" src="https://github.com/user-attachments/assets/9e65ef35-7306-4a91-a65f-89de86ebae78" />
-    - Side bar views: *show 3 provided views in your sidebar*
+	- Side bar views: *show 3 provided views in your sidebar*
     	- file list view:
     	- tag list view: *with collapsible groups and dual-layer progress bars*
     	- heatmap view: *with custom color gradients and note navigation*
