@@ -56,25 +56,7 @@ ax.plot(major_dates, major_cum_downloads, 'o', markersize=5,
 
 ax.fill_between(dates_plot, cumulative_downloads_plot, alpha=0.2, color='#2E86AB')
 
-# --- 3. 标注逻辑 ---
-for i in range(len(dates_plot)):
-    version = versions_plot[i]
-    date = dates_plot[i]
-    cum_download = cumulative_downloads_plot[i]
-
-    # 只标注大版本
-    if version.endswith('.0'):
-        ax.annotate(f'{version}', 
-                    xy=(date, cum_download), 
-                    xytext=(-5, 15) if (version == "1.2.0" or version == "2.2.0") else (-5, 0), 
-                    textcoords='offset points',
-                    fontsize=10,
-                    color='#333333',
-                    ha='center',
-                    rotation=30,
-                    zorder=3)
-
-# --- 4. 装饰与保存 ---
+# --- 3. 装饰与布局 ---
 ax.set_title('Total downloads trend', fontsize=18, fontweight='bold', pad=20)
 ax.set_ylabel('total downloads', fontsize=14)
 ax.xaxis.set_major_formatter(mdates.DateFormatter('%Y-%m'))
@@ -94,4 +76,36 @@ ax.set_xlim(left=start_date - timedelta(days=5),
             right=end_date + timedelta(days=32))
 
 plt.tight_layout()
+
+# 用最终布局中的文字边界检测碰撞，将拥挤的标签逐层向上错开。
+fig.canvas.draw()
+renderer = fig.canvas.get_renderer()
+label_bounds = []
+label_gap = renderer.points_to_pixels(3)
+for date, count, version in zip(dates_plot, cumulative_downloads_plot, versions_plot):
+    if not version.endswith('.0'):
+        continue
+
+    offset = 8
+    label = ax.annotate(version, xy=(date, count), xytext=(0, offset),
+                        textcoords='offset points', fontsize=10, color='#333333',
+                        ha='center', va='bottom', zorder=4)
+    text_bounds = label.get_window_extent(renderer)
+    horizontal_shift = (max(0, ax.bbox.x0 + label_gap - text_bounds.x0)
+                        - max(0, text_bounds.x1 - ax.bbox.x1 + label_gap))
+    horizontal_offset = horizontal_shift / renderer.points_to_pixels(1)
+    label.set_position((horizontal_offset, offset))
+    bounds = label.get_window_extent(renderer).padded(label_gap)
+    while any(bounds.overlaps(previous) for previous in label_bounds):
+        offset += 16
+        label.set_position((horizontal_offset, offset))
+        bounds = label.get_window_extent(renderer).padded(label_gap)
+    label_bounds.append(bounds)
+
+    if offset > 8 or horizontal_offset:
+        ax.annotate('', xy=(date, count), xytext=(horizontal_offset, offset),
+                    textcoords='offset points', zorder=3,
+                    arrowprops={'arrowstyle': '-', 'color': '#666666',
+                                'linewidth': 0.7, 'shrinkA': 3, 'shrinkB': 3})
+
 plt.savefig('./miscellaneous/cumulative_downloads_trend.png', dpi=150, bbox_inches='tight')
