@@ -18,6 +18,8 @@ WordFlow Tracker 是一个轻量级插件，可以跟踪每个笔记的专注时
 - 通过多种视图显示统计数据比例：
 	- 嵌入视图: *一键在新窗口调出你收藏的视图, 或者通过Templates插件将视图嵌入你的日记*
 	  
+	  <img width="905" height="1328" alt="image" src="https://github.com/user-attachments/assets/169e1641-5e69-4df9-a425-5806689cc45c" />
+	  
       <img width="1417" height="1147" alt="image" src="https://github.com/user-attachments/assets/9e65ef35-7306-4a91-a65f-89de86ebae78" />
     - 侧栏视图: *在侧边栏展示 3 种预设视图*
     	- 文件列表视图；
